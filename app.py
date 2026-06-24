@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from indexer.storage import hybrid_search, get_stats, init_db
+from cache import cache_get, cache_set
 import re
 
 app = FastAPI()
@@ -15,10 +16,16 @@ def index():
 def search(q: str = ""):
     if not q.strip():
         return {"results": [], "query": q}
+    cache_key = f"search:{q.strip().lower()}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     results = hybrid_search(q, k=5)
     for r in results:
         r["snippet"] = extract_snippet(r["chunk_text"], q)
-    return {"results": results, "query": q}
+    response = {"results": results, "query": q}
+    cache_set(cache_key, response)
+    return response
 
 @app.get("/document")
 def document(path: str):
