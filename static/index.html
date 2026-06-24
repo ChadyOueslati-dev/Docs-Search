@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Docs Search</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f0f10;
+      color: #e8e8e6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 60px 20px;
+    }
+
+    header { text-align: center; margin-bottom: 40px; }
+    header h1 { font-size: 28px; font-weight: 600; color: #fff; margin-bottom: 6px; }
+    header p { font-size: 14px; color: #888780; }
+
+    .search-bar {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      max-width: 640px;
+      margin-bottom: 40px;
+    }
+
+    .search-bar input {
+      flex: 1;
+      background: #1a1a1c;
+      border: 1px solid #2e2e30;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 15px;
+      color: #e8e8e6;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .search-bar input:focus { border-color: #534AB7; }
+    .search-bar input::placeholder { color: #555; }
+
+    .search-bar button {
+      background: #534AB7;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 22px;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .search-bar button:hover { background: #6a61cc; }
+
+    #status-bar {
+      font-size: 12px;
+      color: #555;
+      margin-bottom: 28px;
+      text-align: center;
+    }
+
+    #results {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .result-card {
+      background: #1a1a1c;
+      border: 1px solid #2e2e30;
+      border-radius: 10px;
+      padding: 16px 20px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+
+    .result-card:hover { border-color: #534AB7; }
+
+    .result-title { font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 4px; }
+    .result-path { font-size: 12px; color: #534AB7; margin-bottom: 10px; font-family: monospace; }
+    .result-snippet { font-size: 14px; color: #aaa; line-height: 1.6; }
+
+    mark {
+      background: #534AB7;
+      color: #fff;
+      border-radius: 3px;
+      padding: 0 3px;
+    }
+
+    .no-results, .loading {
+      text-align: center;
+      color: #555;
+      font-size: 14px;
+      padding: 40px 0;
+    }
+
+    /* Modal overlay */
+    #modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 100;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 40px 20px;
+      overflow-y: auto;
+    }
+
+    #modal-overlay.open { display: flex; }
+
+    #modal {
+      background: #1a1a1c;
+      border: 1px solid #2e2e30;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 780px;
+      padding: 28px 32px;
+      position: relative;
+    }
+
+    #modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 6px;
+    }
+
+    #modal-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    #modal-close {
+      background: transparent;
+      border: none;
+      color: #888;
+      font-size: 22px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 0 4px;
+    }
+
+    #modal-close:hover { color: #fff; }
+
+    #modal-path {
+      font-size: 12px;
+      color: #534AB7;
+      font-family: monospace;
+      margin-bottom: 20px;
+    }
+
+    #modal-match-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: #888;
+    }
+
+    #modal-match-bar button {
+      background: #2e2e30;
+      border: none;
+      color: #e8e8e6;
+      border-radius: 6px;
+      padding: 4px 12px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    #modal-match-bar button:hover { background: #534AB7; color: #fff; }
+
+    #modal-content {
+      font-size: 14px;
+      color: #ccc;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 65vh;
+      overflow-y: auto;
+      padding-right: 8px;
+    }
+
+    #modal-content::-webkit-scrollbar { width: 6px; }
+    #modal-content::-webkit-scrollbar-track { background: #111; }
+    #modal-content::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+    mark {
+  background: #f5a623;
+  color: #000;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-weight: 500;
+}
+
+mark.current {
+  background: #2ecc71;
+  color: #000;
+  outline: 2px solid #27ae60;
+}
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Docs Search</h1>
+    <p>Search your internal documentation</p>
+  </header>
+
+  <div class="search-bar">
+    <input type="text" id="query" placeholder="Search docs..." autocomplete="off" />
+    <button onclick="search()">Search</button>
+  </div>
+
+  <div id="status-bar">Loading index stats...</div>
+  <div id="results"></div>
+
+  <!-- Modal -->
+  <div id="modal-overlay">
+    <div id="modal">
+      <div id="modal-header">
+        <div id="modal-title"></div>
+        <button id="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modal-path"></div>
+      <div id="modal-match-bar">
+        <span id="modal-match-count"></span>
+        <button onclick="jumpMatch(-1)">↑ Prev</button>
+        <button onclick="jumpMatch(1)">↓ Next</button>
+      </div>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <script>
+   const input = document.getElementById("query");
+const resultsEl = document.getElementById("results");
+const statusEl = document.getElementById("status-bar");
+const overlay = document.getElementById("modal-overlay");
+
+let currentMatchIndex = 0;
+let allMarks = [];
+
+fetch("/status")
+  .then(r => r.json())
+  .then(data => {
+    statusEl.textContent = `${data.documents} documents · ${data.chunks} chunks indexed`;
+  })
+  .catch(() => { statusEl.textContent = ""; });
+
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter") search();
+});
+
+overlay.addEventListener("click", e => {
+  if (e.target === overlay) closeModal();
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeModal();
+  if (e.key === "ArrowRight" && overlay.classList.contains("open")) jumpMatch(1);
+  if (e.key === "ArrowLeft" && overlay.classList.contains("open")) jumpMatch(-1);
+});
+
+function search() {
+  const q = input.value.trim();
+  if (!q) return;
+  resultsEl.innerHTML = `<div class="loading">Searching...</div>`;
+  fetch(`/search?q=${encodeURIComponent(q)}`)
+    .then(r => r.json())
+    .then(data => render(data.results))
+    .catch(() => {
+      resultsEl.innerHTML = `<div class="no-results">Something went wrong.</div>`;
+    });
+}
+
+function render(results) {
+  if (!results.length) {
+    resultsEl.innerHTML = `<div class="no-results">No results found.</div>`;
+    return;
+  }
+  const q = input.value.trim();
+  resultsEl.innerHTML = results.map(r => {
+    const snippet = highlightHtml(escapeHtml(r.snippet || ""), q);
+    return `
+      <div class="result-card" onclick="openDoc(${JSON.stringify(r.file_path)}, ${JSON.stringify(r.title)})">
+        <div class="result-title">${escapeHtml(r.title)}</div>
+        <div class="result-path">${escapeHtml(r.file_path)}</div>
+        <div class="result-snippet">${snippet}</div>
+      </div>`;
+  }).join("");
+}
+
+function openDoc(filePath, title) {
+  const q = input.value.trim();
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-path").textContent = filePath;
+  document.getElementById("modal-content").textContent = "Loading...";
+  document.getElementById("modal-match-count").textContent = "";
+  allMarks = [];
+  currentMatchIndex = 0;
+  overlay.classList.add("open");
+  document.body.style.overflow = "hidden";
+
+  fetch(`/document?path=${encodeURIComponent(filePath)}`)
+    .then(r => r.json())
+    .then(data => renderModalContent(data.content, q))
+    .catch(() => {
+      document.getElementById("modal-content").textContent = "Could not load file.";
+    });
+}
+
+function renderModalContent(text, query) {
+  const contentEl = document.getElementById("modal-content");
+  const matchCountEl = document.getElementById("modal-match-count");
+
+  contentEl.innerHTML = "";
+  allMarks = [];
+  currentMatchIndex = 0;
+
+  if (!query) {
+    contentEl.textContent = text;
+    matchCountEl.textContent = "No query to highlight";
+    return;
+  }
+
+  // split full text on every match, preserve case
+  const escapedQ = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(${escapedQ})`, 'gi');
+  const parts = text.split(regex);
+
+  parts.forEach(part => {
+    if (regex.test(part)) {
+      const mark = document.createElement("mark");
+      mark.textContent = part;
+      contentEl.appendChild(mark);
+      allMarks.push(mark);
+    } else {
+      // preserve line breaks
+      const lines = part.split("\n");
+      lines.forEach((line, i) => {
+        contentEl.appendChild(document.createTextNode(line));
+        if (i < lines.length - 1) {
+          contentEl.appendChild(document.createElement("br"));
+        }
+      });
+    }
+  });
+
+  // reset regex lastIndex
+  regex.lastIndex = 0;
+
+  if (allMarks.length === 0) {
+    matchCountEl.textContent = "No matches found in full text";
+    return;
+  }
+
+  // jump to first match immediately
+  jumpToMark(0);
+}
+
+function jumpMatch(direction) {
+  if (!allMarks.length) return;
+  currentMatchIndex = (currentMatchIndex + direction + allMarks.length) % allMarks.length;
+  jumpToMark(currentMatchIndex);
+}
+
+function jumpToMark(index) {
+  allMarks.forEach(m => m.classList.remove("current"));
+  const current = allMarks[index];
+  if (!current) return;
+  current.classList.add("current");
+
+  // scroll the modal content div, not the window
+  const contentEl = document.getElementById("modal-content");
+  const markTop = current.offsetTop;
+  contentEl.scrollTo({
+    top: markTop - (contentEl.clientHeight / 2),
+    behavior: "smooth"
+  });
+
+  document.getElementById("modal-match-count").textContent =
+    `${index + 1} / ${allMarks.length} match${allMarks.length > 1 ? "es" : ""}`;
+}
+
+function closeModal() {
+  overlay.classList.remove("open");
+  document.body.style.overflow = "";
+  allMarks = [];
+  currentMatchIndex = 0;
+}
+
+function highlightHtml(text, query) {
+  if (!query) return text;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>');
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+  </script>
+
+</body>
+</html>
