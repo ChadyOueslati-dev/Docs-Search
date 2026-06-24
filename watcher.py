@@ -1,5 +1,7 @@
+import os
 import time
 from watchdog.observers import Observer
+from watchdog.observers.polling import PollingObserver
 from watchdog.events import FileSystemEventHandler
 from indexer.crawler import crawl_single
 from indexer.chunker import chunk_document
@@ -48,7 +50,8 @@ def reindex_file(file_path: str):
 
 def start_watcher(docs_dir: str):
     init_db()
-    observer = Observer()
+    use_polling = os.environ.get("WATCH_POLLING", "").lower() in ("1", "true", "yes")
+    observer = PollingObserver() if use_polling else Observer()
     observer.schedule(DocsHandler(), path=docs_dir, recursive=True)
     observer.start()
     console.print(f"[bold]Watching[/bold] {docs_dir} for changes...")

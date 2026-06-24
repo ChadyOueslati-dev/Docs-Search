@@ -1,11 +1,24 @@
+import os
+import threading
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from indexer.storage import hybrid_search, get_stats, init_db
 from cache import cache_get, cache_set
+from watcher import start_watcher
 import re
 
-app = FastAPI()
+DOCS_DIR = os.environ.get("DOCS_DIR", "docs")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    threading.Thread(target=start_watcher, args=(DOCS_DIR,), daemon=True).start()
+    yield
+
+app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
